@@ -1,23 +1,20 @@
 "use server";
-
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-
-export async function deleteWorkout(formData: FormData) {
-  const workoutId = String(formData.get("workoutId") ?? "");
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || !workoutId) redirect("/history");
-
-  const { data: workout } = await supabase
+import { account, expired, field, invalid } from "@/lib/data";
+import { isId } from "@/lib/session";
+export async function deleteWorkout(form: FormData) {
+  const id = field(form, "workoutId");
+  if (!isId(id) || field(form, "confirm") !== "yes") return invalid;
+  const { db, userId } = await account();
+  if (!userId) return expired;
+  const { error } = await db
     .from("workouts")
-    .select("id")
-    .eq("id", workoutId)
-    .eq("user_id", user.id)
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId)
     .eq("status", "completed")
-    .maybeSingle();
-  if (!workout) redirect("/history");
-
-  const { error } = await supabase.from("workouts").delete().eq("id", workoutId);
-  redirect(error ? `/history/${workoutId}?error=${encodeURIComponent(error.message)}` : "/history");
+    .select("id")
+    .single();
+  return error
+    ? { error: "Couldn’t delete this workout. Refresh to check its status." }
+    : { go: "/history" };
 }

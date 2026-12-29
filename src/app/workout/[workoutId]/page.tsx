@@ -1,101 +1,221 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { Check, Ellipsis, Undo2, SkipForward, Clock3, Flag, ListChecks, ArrowRight } from "lucide-react";
+import { workout, catalog } from "@/lib/data";
+import { Back } from "@/components/frame";
+import { Form, Sheet, Submit, Elapsed } from "@/components/controls";
+import { Picker } from "@/components/picker";
+import { exerciseName, movement, targetLabel } from "@/lib/training";
+import { quantity, stateOf, summary, nextSlot } from "@/lib/session";
 import { formatLb } from "@/lib/units";
-import { finishWorkout, skipExercise } from "./actions";
-import { ExercisePicker } from "./exercise-picker";
+import { adjustSession, finishWorkout } from "./actions";
 
-type WorkoutExercise = {
-  id: string;
-  position: number;
-  target_sets: number | null;
-  target_reps_min: number | null;
-  target_reps_max: number | null;
-  target_text: string | null;
-  status: string;
-  exercises: { name: string } | null;
-  sets: { id: string; set_number: number; load_kg: number; reps: number; rir: number | null; set_type: string }[];
-};
-
-function targetLabel(exercise: WorkoutExercise) {
-  if (exercise.target_text) return exercise.target_text;
-  if (!exercise.target_sets) return "No target set";
-  const reps = exercise.target_reps_min && exercise.target_reps_max
-    ? `${exercise.target_reps_min}–${exercise.target_reps_max}`
-    : "reps";
-  return `${exercise.target_sets} × ${reps}`;
-}
-
-export default async function ActiveWorkoutPage({ params, searchParams }: { params: Promise<{ workoutId: string }>; searchParams: Promise<{ error?: string }> }) {
+export const metadata = { title: "Workout" };
+export default async function ActiveWorkout({ params }: { params: Promise<{ workoutId: string }> }) {
   const { workoutId } = await params;
-  const query = await searchParams;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?next=/workout/${workoutId}`);
-
-  const { data: workout } = await supabase
-    .from("workouts")
-    .select("id, template_name_snapshot, status, started_at")
-    .eq("id", workoutId)
-    .eq("user_id", user.id)
-    .single();
-  if (!workout) notFound();
-
-  const [{ data: exercises, error }, { data: availableExercises }] = await Promise.all([
-    supabase
-    .from("workout_exercises")
-    .select("id, position, target_sets, target_reps_min, target_reps_max, target_text, status, exercises(name), sets(id, set_number, load_kg, reps, rir, set_type)")
-    .eq("workout_id", workoutId)
-    .order("position"),
-    supabase
-      .from("exercises")
-      .select("id, name")
-      .eq("is_archived", false)
-      .order("name"),
-  ]);
-
+  const [current, options] = await Promise.all([workout(workoutId), catalog()]);
+  const slots = current.workout_exercises,
+    stats = summary(slots),
+    next = nextSlot(slots);
+  const name = current.template_name_snapshot;
+  const remaining = options.filter((e) => !slots.some((s) => s.exercise_id === e.id));
+  const ratio = stats.target ? stats.progress / stats.target : 0;
+  const path = "/workout/" + workoutId;
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-md px-5 py-8 pb-28">
-      <Link className="text-sm font-medium text-lime-200" href="/dashboard">← Dashboard</Link>
-      <p className="mt-6 text-sm font-semibold uppercase tracking-[0.18em] text-lime-200">{workout.status.replace("_", " ")}</p>
-      <h1 className="mt-2 text-3xl font-bold">{workout.template_name_snapshot}</h1>
-      <p className="mt-2 text-zinc-400">Select an exercise to log your sets.</p>
-      {query.error && <p className="mt-5 rounded-xl border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{query.error}</p>}
-      {error && <p className="mt-6 text-sm text-red-300">Could not load exercises.</p>}
-      <div className="mt-6 space-y-3">
-        {(exercises as WorkoutExercise[] | null)?.map((exercise) => {
-          const workingSets = exercise.sets.filter((set) => set.set_type === "working");
-          const lastSet = workingSets.at(-1);
-          return (
-          <div key={exercise.id} className="rounded-2xl border border-zinc-800 bg-[var(--surface)] p-5">
-            <div className="flex items-start justify-between gap-3">
-              <Link className="block min-w-0 flex-1" href={`/workout/${workoutId}/exercise/${exercise.id}`}>
-                <h2 className="text-lg font-semibold">{exercise.exercises?.name ?? "Exercise"}</h2>
-                <p className="mt-1 text-sm text-zinc-400">{targetLabel(exercise)}</p>
-              </Link>
-              <span className="rounded-full bg-lime-200/10 px-2.5 py-1 text-xs font-medium text-lime-200">{workingSets.length}{exercise.target_sets ? ` / ${exercise.target_sets}` : ""} sets</span>
-            </div>
-            {lastSet && <p className="mt-4 rounded-lg bg-zinc-900 px-3 py-2 text-sm text-zinc-300"><span className="font-medium text-zinc-100">Latest</span><span className="mx-2 text-zinc-600">•</span>{formatLb(lastSet.load_kg)} × {lastSet.reps}{lastSet.rir !== null && <> <span className="text-zinc-600">•</span> {lastSet.rir} RIR</>}</p>}
-            <div className="mt-4 flex items-center justify-between">
-              <p className="text-sm capitalize text-zinc-500">{exercise.status}</p>
-              {exercise.status !== "skipped" && <form action={skipExercise}><input type="hidden" name="workoutId" value={workoutId} /><input type="hidden" name="workoutExerciseId" value={exercise.id} /><button className="text-sm font-medium text-zinc-400 underline underline-offset-4" type="submit">Skip</button></form>}
-            </div>
-          </div>
-        )})}
+    <main className="narrow training">
+      <Back href="/dashboard" label="Home">
+        <div className="timer-pill">
+          <Clock3 />
+          <Elapsed from={current.started_at} />
+        </div>
+      </Back>
+      <div className="between">
+        <h1>{name}</h1>
+        <span className="small muted">
+          {stats.done} of {slots.length} complete
+        </span>
       </div>
-      <section className="mt-8 rounded-2xl border border-zinc-800 bg-[var(--surface)] p-5">
-        <h2 className="font-semibold">Add exercise</h2>
-        <ExercisePicker workoutId={workoutId} exercises={availableExercises ?? []} />
-      </section>
-      <section className="mt-5 rounded-2xl border border-zinc-800 bg-[var(--surface)] p-5">
-        <h2 className="text-lg font-semibold">Finish workout</h2>
-        <form action={finishWorkout} className="mt-4 space-y-4">
-          <input type="hidden" name="workoutId" value={workoutId} />
-          <label className="block text-sm font-medium">Notes<textarea className="mt-2 min-h-24 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-3 text-base outline-none focus:border-lime-300" name="notes" placeholder="How did the session feel?" /></label>
-          <label className="block text-sm font-medium">Bodyweight (lb, optional)<input className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-3 text-base outline-none focus:border-lime-300" name="bodyweightLb" type="number" min="0.1" step="0.1" inputMode="decimal" /></label>
-          <button className="w-full rounded-xl bg-lime-200 px-4 py-3 font-semibold text-zinc-950" type="submit">Finish workout</button>
-        </form>
-      </section>
+      <div
+        className="progress"
+        role="progressbar"
+        aria-label="Planned sets completed"
+        aria-valuenow={Math.round(ratio * 100)}
+      >
+        <i style={{ width: 100 * ratio + "%" }} />
+      </div>
+      <div className="between meta">
+        <span>
+          {quantity(stats.logged, "set")} logged{stats.skipped ? ` · ${stats.skipped} skipped` : ""}
+        </span>
+        {!!stats.target && <span>{Math.round(ratio * 100)}%</span>}
+      </div>
+      {name === "Lower A" && <p className="cue">Aim for 1–3 RIR. Leg Press can replace Hack Squat.</p>}
+      {name === "Lower B" && (
+        <p className="cue">Keep 3–4 RIR on strength work. Move with control through each rep.</p>
+      )}
+      <div className="exercise-rows">
+        {slots.map((s, i) => {
+          const state = stateOf(s),
+            up = next?.id === s.id,
+            label = exerciseName(s.exercises?.name),
+            mode = movement(label, s.target_text),
+            last = s.sets.at(-1);
+          const fields = { workoutId, item: s.id };
+          const body = (
+            <>
+              <span className="ordinal">
+                {state === "complete" ? (
+                  <Check />
+                ) : state === "skipped" ? (
+                  <SkipForward />
+                ) : (
+                  String(i + 1).padStart(2, "0")
+                )}
+              </span>
+              <div className="grow min-w-0">
+                <strong>{label}</strong>
+                <div className="small muted">{targetLabel(s, mode)}</div>
+                {last && (
+                  <div className="latest">
+                    Last · {formatLb(last.load_kg)} × {last.reps}
+                    {mode.timed ? " sec" : ""}
+                    {mode.side ? " / " + mode.side : ""}
+                  </div>
+                )}
+              </div>
+              <div className="count-col">
+                {up && <span className="next-label">Next</span>}
+                <span>
+                  {state === "skipped" ? "Skipped" : s.sets.length + " / " + (s.target_sets ?? "–")}
+                </span>
+                <span className="sr-only">{state}</span>
+              </div>
+            </>
+          );
+          return (
+            <div key={s.id} className={`slot panel ${state} ${up ? "up" : ""}`}>
+              {state === "skipped" ? (
+                <>
+                  <div className="slot-main">{body}</div>
+                  <Form action={adjustSession} fields={{ ...fields, change: "restore" }}>
+                    <Submit className="icon-btn accent" aria-label={"Restore " + label}>
+                      <Undo2 />
+                    </Submit>
+                  </Form>
+                </>
+              ) : (
+                <>
+                  <Link href={path + "/exercise/" + s.id} className="slot-main">
+                    {body}
+                  </Link>
+                  <Sheet title={label} trigger={<Ellipsis />} label={"Options for " + label}>
+                    <Form action={adjustSession} fields={{ ...fields, change: "target" }}>
+                      <label htmlFor={s.id}>Sets for today</label>
+                      <div className="flex gap-3">
+                        <input
+                          id={s.id}
+                          name="sets"
+                          type="number"
+                          min={1}
+                          max={32767}
+                          inputMode="numeric"
+                          required
+                          defaultValue={s.target_sets ?? 3}
+                        />
+                        <Submit>Save target</Submit>
+                      </div>
+                    </Form>
+                    <Form action={adjustSession} fields={{ ...fields, change: "skip" }} className="mt-4">
+                      <Submit className="btn full secondary">
+                        <SkipForward /> Skip exercise
+                      </Submit>
+                    </Form>
+                  </Sheet>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <Picker action={adjustSession} fields={{ workoutId, change: "add" }} exercises={remaining} />
+      {name === "Lower B" && (
+        <section className="panel inset mt-4">
+          <h2>Optional mobility finisher</h2>
+          <p className="muted small mt-1">1–2 minutes each · No sets to log</p>
+          <ul className="mobility">
+            {[
+              "Knee-to-wall ankle mobility",
+              "90/90 hip transitions",
+              "Adductor rock-backs",
+              "Deep squat hold",
+            ].map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <footer className="training-dock">
+        <div>
+          {next && (
+            <Link href={path + "/exercise/" + next.id} className="btn primary grow">
+              Next exercise <ArrowRight />
+            </Link>
+          )}
+          <Sheet
+            trigger={
+              <>
+                <Flag />
+                Finish
+              </>
+            }
+            title="Finish workout?"
+            className={next ? "btn secondary" : "btn primary full"}
+          >
+            <div className="between mb-4">
+              <strong>{name}</strong>
+              <span className="timer-pill">
+                <Clock3 />
+                <Elapsed from={current.started_at} />
+              </span>
+            </div>
+            <p className="muted">
+              {quantity(stats.trained, "exercise")} trained · {quantity(stats.logged, "working set")}
+            </p>
+            {(stats.unfinished > 0 || stats.skipped > 0) && (
+              <p className="cue">
+                {stats.unfinished} unfinished · {stats.skipped} skipped. Finishing now saves only what
+                you logged.
+              </p>
+            )}
+            <Form className="stack mt-5" action={finishWorkout} fields={{ workoutId, confirm: "yes" }}>
+              <label>
+                Notes <span>Optional</span>
+                <textarea
+                  name="notes"
+                  rows={2}
+                  maxLength={4000}
+                  placeholder="How did the session feel?"
+                />
+              </label>
+              <label>
+                Bodyweight (lb) <span>Optional</span>
+                <input
+                  name="bodyweightLb"
+                  type="number"
+                  min="0.1"
+                  max="2204.6"
+                  step="0.1"
+                  inputMode="decimal"
+                  placeholder="0.0"
+                />
+              </label>
+              <Submit className="btn primary full">
+                <ListChecks />
+                {stats.unfinished ? "Finish early & save" : "Save workout"}
+              </Submit>
+            </Form>
+          </Sheet>
+        </div>
+      </footer>
     </main>
   );
 }

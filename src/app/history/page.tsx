@@ -1,35 +1,89 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-
-type Workout = { id: string; template_name_snapshot: string; completed_at: string | null; notes: string | null };
-
-export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const [query, supabase] = await Promise.all([searchParams, createClient()]);
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login?next=/history");
-  const { data: workouts, error } = await supabase
-    .from("workouts")
-    .select("id, template_name_snapshot, completed_at, notes")
-    .eq("user_id", user.id)
-    .eq("status", "completed")
-    .order("completed_at", { ascending: false });
-
+import { Search, ChevronRight, X } from "lucide-react";
+import { session } from "@/lib/data";
+import { dateText } from "@/lib/session";
+import { records, type RecordRow } from "@/lib/reports";
+import { Records } from "@/components/records";
+import { Frame, Empty } from "@/components/frame";
+export const metadata = { title: "History" };
+export default async function History({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; before?: string }>;
+}) {
+  const params = await searchParams;
+  const q = String(params.q ?? "")
+    .trim()
+    .slice(0, 80);
+  const before = params.before && Number.isFinite(Date.parse(params.before)) ? params.before : undefined;
+  const [{ zone }, rows] = await Promise.all([session(), records(26, before, q)]);
+  const groups = new Map<string, RecordRow[]>();
+  for (const row of rows.slice(0, 25)) {
+    const key = dateText(row.date, zone, { month: "long", year: "numeric" });
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-md px-5 py-8">
-      <Link className="text-sm font-medium text-lime-200" href="/dashboard">← Dashboard</Link>
-      <h1 className="mt-6 text-3xl font-bold">Workout history</h1>
-      {(query.error || error) && <p className="mt-5 rounded-xl border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">{query.error ?? "Could not load workout history."}</p>}
-      <div className="mt-6 space-y-3">
-        {(workouts as Workout[] | null)?.map((workout) => (
-          <Link key={workout.id} className="block rounded-2xl border border-zinc-800 bg-[var(--surface)] p-5 transition hover:border-lime-200 focus:border-lime-200" href={`/history/${workout.id}`}>
-            <h2 className="text-lg font-semibold">{workout.template_name_snapshot}</h2>
-            <p className="mt-1 text-sm text-zinc-400">{workout.completed_at ? new Date(workout.completed_at).toLocaleString() : "Completed"}</p>
-            {workout.notes && <p className="mt-3 text-sm leading-6 text-zinc-300">{workout.notes}</p>}
+    <Frame>
+      <div className="reading">
+        <h1 className="page-title">History</h1>
+        {Boolean(rows.length || q || before) && (
+          <form action="/history" className="input-wrap">
+            <Search />
+            <input
+              aria-label="Search by workout name"
+              name="q"
+              type="search"
+              placeholder="Search workouts"
+              maxLength={80}
+              defaultValue={q}
+              enterKeyHint="search"
+            />
+            {q || before ? (
+              <Link href="/history" className="icon-btn" aria-label="Clear filter">
+                <X />
+              </Link>
+            ) : null}
+          </form>
+        )}
+        {before && (
+          <Link className="link" href={"/history?q=" + encodeURIComponent(q)}>
+            Latest workouts
           </Link>
+        )}
+        {[...groups].map(([date, list]) => (
+          <section className="mt-6" key={date}>
+            <h2 className="mb-3">{date}</h2>
+            <Records rows={list} zone={zone} />
+          </section>
         ))}
-        {!error && !workouts?.length && <p className="rounded-xl border border-zinc-800 bg-[var(--surface)] p-5 text-sm text-zinc-400">Completed workouts will appear here.</p>}
+        {!rows.length && (
+          <div className="panel mt-4">
+            <Empty
+              title={q || before ? "No matches" : "Your log starts here"}
+              detail={
+                q || before
+                  ? "Try a different workout name."
+                  : "Once you finish a workout, review your sets and notes here."
+              }
+            >
+              {!q && !before && (
+                <Link className="btn primary mt-5" href="/workout/start">
+                  Go to training
+                  <ChevronRight />
+                </Link>
+              )}
+            </Empty>
+          </div>
+        )}
+        {rows.length > 25 && (
+          <Link
+            className="link mt-3"
+            href={"/history?" + new URLSearchParams({ q, before: rows[24].date })}
+          >
+            Older workouts <ChevronRight />
+          </Link>
+        )}
       </div>
-    </main>
+    </Frame>
   );
 }

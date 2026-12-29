@@ -1,75 +1,91 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { signOut } from "./actions";
-import { DashboardAnalytics } from "@/components/dashboard-analytics";
+import { ArrowRight, Play, Clock3, CalendarDays, Plus } from "lucide-react";
+import { Frame, Empty } from "@/components/frame";
+import { Elapsed } from "@/components/controls";
+import { Featured } from "@/components/dashboard-analytics";
+import { Records } from "@/components/records";
+import { dateText } from "@/lib/session";
+import { activeSession, session } from "@/lib/data";
+import { records, weekly } from "@/lib/reports";
 
-export default async function DashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) redirect("/login");
-
-  const [{ data: activeWorkout }, { data: recentWorkouts }] = await Promise.all([
-    supabase
-      .from("workouts")
-      .select("id, template_name_snapshot, started_at")
-      .eq("user_id", user.id)
-      .eq("status", "in_progress")
-      .maybeSingle(),
-    supabase
-      .from("workouts")
-      .select("id, template_name_snapshot, completed_at, status")
-      .eq("user_id", user.id)
-      .eq("status", "completed")
-      .order("completed_at", { ascending: false })
-      .limit(3),
+export const metadata = { title: "Home" };
+export default async function Dashboard() {
+  const [active, stats, recent, { zone }] = await Promise.all([
+    activeSession(),
+    weekly(),
+    records(3),
+    session(),
   ]);
-
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-md px-5 py-8">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-lime-200">Gym Tracker</p>
-          <h1 className="mt-2 text-3xl font-bold">Welcome back.</h1>
-          <p className="mt-1 text-sm text-zinc-400">{user.email}</p>
-        </div>
-        <form action={signOut}>
-          <button className="rounded-lg border border-zinc-700 px-3 py-2 text-sm font-medium text-zinc-200" type="submit">Log out</button>
-        </form>
-      </header>
-
-      <section className="mt-10 rounded-2xl border border-zinc-800 bg-[var(--surface)] p-5">
-        <h2 className="text-xl font-semibold">{activeWorkout ? "Workout in progress" : "Ready to train?"}</h2>
-        <p className="mt-2 text-sm leading-6 text-zinc-400">
-          {activeWorkout ? `${activeWorkout.template_name_snapshot} is waiting for you.` : "Choose a template and start logging your session."}
-        </p>
-        <Link className="mt-5 block w-full rounded-xl bg-lime-200 px-4 py-3 text-center font-semibold text-zinc-950" href={activeWorkout ? `/workout/${activeWorkout.id}` : "/workout/start"}>
-          {activeWorkout ? "Resume workout" : "Record workout"}
-        </Link>
-      </section>
-
-      <section className="mt-8">
-        <div className="flex items-center justify-between gap-4"><h2 className="text-lg font-semibold">Recent workouts</h2><Link className="text-sm font-medium text-lime-200" href="/history">View all</Link></div>
-        {recentWorkouts?.length ? (
-          <div className="mt-3 space-y-2">
-            {recentWorkouts.map((workout) => (
-              <div key={workout.id} className="rounded-xl border border-zinc-800 bg-[var(--surface)] px-4 py-3">
-                <p className="font-medium">{workout.template_name_snapshot}</p>
-                <p className="mt-1 text-sm text-zinc-500">{workout.completed_at ? new Date(workout.completed_at).toLocaleDateString() : "Completed"}</p>
+    <Frame home>
+      <div className="home-grid">
+        <div className="home-top">
+          <section className="hero panel">
+            <div className="hero-art" aria-hidden="true" />
+            <p className="eyebrow">
+              {active ? (
+                <>
+                  <i className="live-dot" />
+                  In progress
+                </>
+              ) : (
+                dateText(new Date().toISOString(), zone, {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })
+              )}
+            </p>
+            <h1>{active ? active.template_name_snapshot : "Ready to train?"}</h1>
+            {active && (
+              <div className="meta">
+                <Clock3 />
+                <Elapsed from={active.started_at} /> elapsed
               </div>
-            ))}
+            )}
+            <Link className="btn primary" href={active ? "/workout/" + active.id : "/workout/start"}>
+              {active ? <Play fill="currentColor" /> : <Plus />}
+              {active ? "Resume workout" : "Start workout"}
+            </Link>
+          </section>
+          <section className="panel stats">
+            <div className="eyebrow">
+              <CalendarDays />
+              This week
+            </div>
+            <div className="values">
+              {[
+                [stats.sessions, "Workouts"],
+                [stats.sets, "Sets"],
+                [stats.minutes, "Minutes"],
+              ].map(([n, label]) => (
+                <div key={label}>
+                  <strong>{n}</strong>
+                  <p>{label}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+        <div className="home-recent">
+          <div className="section-heading">
+            <h2>Recent workouts</h2>
+            <Link href="/history" className="link small">
+              View all <ArrowRight />
+            </Link>
           </div>
-        ) : <p className="mt-3 text-sm text-zinc-500">Your completed workouts will appear here.</p>}
-      </section>
-
-      <DashboardAnalytics userId={user.id} />
-
-      <Link className="mt-8 block w-full rounded-xl border border-zinc-700 bg-[var(--surface)] px-4 py-4 text-center font-semibold text-zinc-100 transition hover:border-lime-200 hover:text-lime-200" href="/settings/templates">
-        Edit workout templates
-      </Link>
-    </main>
+          {recent.length ? (
+            <Records rows={recent} zone={zone} />
+          ) : (
+            <div className="panel">
+              <Empty title="No workouts yet" detail="Finished sessions will appear here." />
+            </div>
+          )}
+        </div>
+        <div className="home-chart">
+          <Featured />
+        </div>
+      </div>
+    </Frame>
   );
 }

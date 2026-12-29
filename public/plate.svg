@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+<defs>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2=".5"><stop stop-color="#64705d"/><stop offset=".5" stop-color="#30382f"/><stop offset="1" stop-color="#101310"/></linearGradient>
+<linearGradient id="face" x1="0" y1="0" x2="0.6" y2="1"><stop stop-color="#3c453b"/><stop offset="1" stop-color="#161a18"/></linearGradient>
+<g id="disc">
+<circle r="103" cx="15" fill="#0e110e"/>
+<circle r="103" cx="10" fill="url(#rim)"/>
+<circle r="103" fill="url(#face)" stroke="#697763"/>
+<circle r="89" fill="none" stroke="#111511" stroke-width="3"/>
+<circle r="86" fill="#192019" stroke="#596552"/>
+<circle r="80" fill="url(#face)" stroke="#384437"/>
+<g fill="none" stroke-linecap="round">
+<circle r="67" stroke="#515c49" stroke-dasharray="40 65" stroke-width="5"/>
+<circle r="40" stroke="#111613" stroke-width="8"/>
+<circle r="34" stroke="#5b6855" stroke-width="3"/>
+<path d="M-10 -64l4 -10m4 10 4-10m4 10 4-10" stroke="#c4f96a" stroke-width="3"/>
+</g>
+<circle r="25" fill="url(#rim)"/><circle r="19" fill="#111411"/>
+</g></defs>
+<g transform="translate(126 108) rotate(-32) scale(.75 1)"><use href="#disc" x="46"/><use href="#disc" x="23"/><use href="#disc"/>
+<circle r="95" fill="none" stroke="#b8e479" stroke-width="2" stroke-dasharray="120 478" stroke-dashoffset="245"/>
+<path d="M0-16h-64v32H0a16 16 0 0 0 0-32" fill="url(#rim)"/>
+<circle cx="-64" r="16" fill="#151a14" stroke="#66715e" stroke-width="2"/><circle cx="-64" r="10" fill="#0d110d" stroke="#394334"/>
+</g></svg>

@@ -1,13 +1,23 @@
 "use server";
-
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-
-export async function setFeaturedExercise(formData: FormData) {
-  const exerciseId = String(formData.get("exerciseId") ?? "");
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || !exerciseId) redirect("/analytics");
-  const { error } = await supabase.from("profiles").update({ featured_exercise_id: exerciseId }).eq("id", user.id);
-  redirect(error ? `/analytics?error=${encodeURIComponent(error.message)}` : "/analytics");
+import { account, expired, field, invalid, unavailable } from "@/lib/data";
+import { isId } from "@/lib/session";
+export async function setFeaturedExercise(form: FormData) {
+  const id = field(form, "exerciseId");
+  if (!isId(id)) return invalid;
+  const { db, userId } = await account();
+  if (!userId) return expired;
+  const item = await db
+    .from("exercises")
+    .select("id")
+    .eq("id", id)
+    .eq("is_archived", false)
+    .maybeSingle();
+  if (!item.data) return unavailable;
+  const { error } = await db
+    .from("profiles")
+    .update({ featured_exercise_id: id })
+    .eq("id", userId)
+    .select("id")
+    .single();
+  return error ? unavailable : { message: "Featured exercise saved" };
 }

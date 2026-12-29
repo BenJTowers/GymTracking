@@ -15,9 +15,7 @@ export async function updateSession(request: NextRequest) {
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
           response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          );
+          cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         },
       },
     },
@@ -25,9 +23,16 @@ export async function updateSession(request: NextRequest) {
 
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
+  function move(url: URL) {
+    const target = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((cookie) => target.cookies.set(cookie));
+    target.headers.set("Cache-Control", "private, no-store");
+    return target;
+  }
   const isLoginPage = pathname === "/login";
   const isProtectedPage =
     pathname === "/dashboard" ||
@@ -41,19 +46,23 @@ export async function updateSession(request: NextRequest) {
     pathname === "/analytics" ||
     pathname.startsWith("/analytics/");
 
-  if (!user && isProtectedPage) {
+  // Let the page or action show a retry message on transient auth failures.
+  const temporary = error && (error.status === 0 || (error.status ?? 0) >= 500 || error.status === 429);
+  if (!user && isProtectedPage && !temporary) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    url.search = "";
     url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
+    return move(url);
   }
 
   if (user && isLoginPage) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";
-    return NextResponse.redirect(url);
+    return move(url);
   }
 
+  response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

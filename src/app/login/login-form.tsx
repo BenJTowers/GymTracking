@@ -1,28 +1,61 @@
 "use client";
-
-import { useActionState } from "react";
-import { signIn, type LoginState } from "./actions";
-
-const initialState: LoginState = {};
-
+import { useState } from "react";
+import { Eye, EyeOff, ArrowRight, Mail, LockKeyhole } from "lucide-react";
+import { Form, Submit } from "@/components/controls";
+import { signIn } from "./actions";
 export function LoginForm({ next }: { next: string }) {
-  const [state, formAction, pending] = useActionState(signIn, initialState);
-
+  const [visible, setVisible] = useState(false);
   return (
-    <form action={formAction} className="mt-8 space-y-5">
-      <input type="hidden" name="next" value={next} />
-      <label className="block text-sm font-medium">
-        Email
-        <input className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base outline-none focus:border-lime-300" name="email" type="email" autoComplete="email" required />
-      </label>
-      <label className="block text-sm font-medium">
-        Password
-        <input className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-base outline-none focus:border-lime-300" name="password" type="password" autoComplete="current-password" required />
-      </label>
-      {state.error && <p className="text-sm text-red-300" role="alert">{state.error}</p>}
-      <button className="w-full rounded-xl bg-lime-200 px-4 py-3 font-semibold text-zinc-950 disabled:opacity-60" type="submit" disabled={pending}>
-        {pending ? "Signing in…" : "Sign in"}
-      </button>
-    </form>
+    <Form
+      className="stack login-form"
+      action={signIn}
+      fields={{ next }}
+      prepare={(data) => data.set("zone", Intl.DateTimeFormat().resolvedOptions().timeZone)}
+    >
+      <div>
+        <label htmlFor="email">Email</label>
+        <div className="input-wrap">
+          <Mail />
+          <input
+            id="email"
+            autoComplete="username"
+            name="email"
+            inputMode="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            type="email"
+            maxLength={254}
+            placeholder="you@example.com"
+            required
+          />
+        </div>
+      </div>
+      <div>
+        <label htmlFor="password">Password</label>
+        <div className="input-wrap">
+          <LockKeyhole />
+          <input
+            id="password"
+            type={visible ? "text" : "password"}
+            name="password"
+            placeholder="Enter password"
+            required
+            autoComplete="current-password"
+            maxLength={1024}
+          />
+          <button
+            className="icon-btn"
+            aria-label={visible ? "Hide password" : "Show password"}
+            type="button"
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <EyeOff /> : <Eye />}
+          </button>
+        </div>
+      </div>
+      <Submit className="btn primary full">
+        Sign in <ArrowRight />
+      </Submit>
+    </Form>
   );
 }
